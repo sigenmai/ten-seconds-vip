@@ -85,12 +85,30 @@ class Bot:
         s.patreon = s.shop(roles, "patreon", "VIP-Patreon")
         s.ch = s.d("GET", f"/guilds/{s.g}/channels")
 
+    def lift(s, roles, r, v):
+        """r を v のすぐ上へ動かす。印を付けるボットは、その印より上にいないといけない"""
+        me = next((x["position"] for x in roles if x["id"] == s.botrole), 0)
+        if me <= v["position"]:
+            return
+        up = sorted((x for x in roles if 0 < x["position"] < me and x is not r), key=lambda x: (x["position"], -int(x["id"])))
+        up.insert(up.index(v) + 1, r)
+        try:
+            s.d("PATCH", f"/guilds/{s.g}/roles", [{"id": x["id"], "position": k + 1} for k, x in enumerate(up)])
+        except Refused as e:
+            s.err.append(f"役職の並びを直せなかった：{r['name']} →{e}")
+            return
+        for k, x in enumerate(up):
+            x["position"] = k + 1
+        s.log.append(f"🔧 役職の並びで、**{r['name']}** を **{v['name']}** より上へ動かした。これで、支払いのある会員に印が付く")
+
     def shop(s, roles, bot, name):
         """支払いのサイトの公式ボットが、会員に印（役職）を付けられる状態か"""
         r = next((x for x in roles if (x.get("tags") or {}).get("bot_id") and x["tags"]["bot_id"] != s.c["app"] and bot in x["name"].lower()), None)
         v = next((x for x in roles if x["name"] == name), None)
         if not r:
             return "まだつながっていない"
+        if v and r["position"] <= v["position"]:
+            s.lift(roles, r, v)
         if v and r["position"] <= v["position"]:
             return f"つながっているが、印を付けられない（役職の並びで、{r['name']} を {name} より上へ動かす）"
         if not int(r["permissions"]) & (MANAGE_ROLES | 1 << 3):
