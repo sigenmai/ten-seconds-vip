@@ -82,7 +82,20 @@ class Bot:
         s.tier = {r["id"]: (s.c["roles"][r["name"]], r["name"]) for r in roles if r["name"] in s.c["roles"]}
         s.botrole = next((r["id"] for r in roles if (r.get("tags") or {}).get("bot_id") == s.c["app"]), None)
         s.rolelist = roles
+        s.patreon = s.shop(roles, "patreon", "VIP-Patreon")
         s.ch = s.d("GET", f"/guilds/{s.g}/channels")
+
+    def shop(s, roles, bot, name):
+        """支払いのサイトの公式ボットが、会員に印（役職）を付けられる状態か"""
+        r = next((x for x in roles if (x.get("tags") or {}).get("bot_id") and x["tags"]["bot_id"] != s.c["app"] and bot in x["name"].lower()), None)
+        v = next((x for x in roles if x["name"] == name), None)
+        if not r:
+            return "まだつながっていない"
+        if v and r["position"] <= v["position"]:
+            return f"つながっているが、印を付けられない（役職の並びで、{r['name']} を {name} より上へ動かす）"
+        if not int(r["permissions"]) & (MANAGE_ROLES | 1 << 3):
+            return f"つながっているが、印を付けられない（{r['name']} に「ロールの管理」の権限がない）"
+        return "つながっている"
 
     def people(s):
         s.mem = {m["user"]["id"]: m for m in s.d.members(s.g)}
@@ -246,7 +259,7 @@ class Bot:
         src = {}
         for _, x in s.vip.values():
             src[x] = src.get(x, 0) + 1
-        head = f"VIP **{len(s.vip)}人**" + (f"（{'、'.join(f'{k} {v}人' for k, v in sorted(src.items()))}）" if src else "") + f"\n登録がまだの人　{wait}人\n最後に見た時刻　<t:{s.now}:R>\n\n"
+        head = f"VIP **{len(s.vip)}人**" + (f"（{'、'.join(f'{k} {v}人' for k, v in sorted(src.items()))}）" if src else "") + f"\n登録がまだの人　{wait}人\nPatreonとの連携　{s.patreon}\n最後に見た時刻　<t:{s.now}:R>\n\n"
         body = ""
         for k, r in enumerate(rows):
             if len(head) + len(body) + len(r) > 3700:
@@ -299,6 +312,7 @@ class Bot:
             open(p, "w", encoding="utf8", newline="\n").write(new)
         s.panel(got)
         s.news_for_owner()
+        print("Patreonとの連携：" + s.patreon)
         print("名簿を書きかえた" if new != old else "名簿は変わっていない", "／ うまくいかなかった事", len(s.err))
         for x in sorted(set(s.err)):
             print("  ", x.split("：")[0], "→" + x.rsplit("→", 1)[-1][:120] if "→" in x else "")
