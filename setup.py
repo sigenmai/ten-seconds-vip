@@ -3,16 +3,30 @@ import base64, hashlib, os
 
 import texts as T
 from api import Refused
-from bot import BOT, CAT, EMBED, FILES, GOLD, MANAGE_GUILD, REACT, READ, SEND, VIEW, embed, over, path, save
+from bot import CAT, EMBED, FILES, GOLD, MANAGE_GUILD, REACT, READ, SEND, VIEW, embed, over, path, save
 
 STAFF = {   # 持ち主だけのチャンネル
-    "list": "📋｜会員の一覧", "log": "📜｜記録と質問", "news": "📢｜お知らせを書く", "update": "🔧｜アップデートを書く", "hand": "✍｜手書きで追加"}
-FIRST = {"list": "一般", "update": "クリップとハイライト", "news": "vip-登録", "hand": "vip-手書き"}   # はじめからあった物を、作りかえて使う
+    "list": "📋｜会員の一覧", "log": "📜｜記録と質問", "news": "📢｜お知らせを書く", "update": "🔧｜アップデートを書く", "guide": "📘｜動かし方"}
+FIRST = {"list": "一般", "update": "クリップとハイライト", "news": "vip-登録", "guide": "vip-手書き"}   # はじめからあった物を、作りかえて使う
 AWAY = {("ロビー", 2), ("ゲーム", 2), ("お知らせ-news-公告", 15)}   # 使わない物。中身がないときだけ消す
 
 
 def b64(p):
     return "data:image/png;base64," + base64.b64encode(open(path(p), "rb").read()).decode()
+
+
+def show(b, do, ch, want, pic=None, buttons=()):
+    """ボットの出した案内文を、いまの文にそろえる"""
+    old = [m for m in b.d.messages(ch) if m["author"]["id"] == b.c["app"] and m.get("type", 0) == 0]
+    have = [(e.get("title"), e.get("description")) for m in reversed(old) for e in m.get("embeds", []) if e.get("title")]
+    btn = [x["custom_id"] for m in old for row in m.get("components") or [] for x in row["components"]]
+    if have == [(e["title"], e["description"]) for e in want] and btn == [i for i, _ in buttons] and (not pic or any(a["filename"] == pic[0] for m in old for a in m.get("attachments", []))):
+        return
+    for m in old:
+        do("前の案内文を片づける", "DELETE", f"/channels/{ch}/messages/{m['id']}")
+    if pic:
+        b.d.say(ch, [], files=[pic])
+    b.d.say(ch, want, buttons=buttons)
 
 
 def setup(b):
@@ -31,6 +45,7 @@ def setup(b):
     # ロール
     r = next((x for x in b.rolelist if x["id"] == v.get("has_room") or x["name"] == "部屋あり"), None) or d("POST", f"/guilds/{g}/roles", {"name": "部屋あり", "permissions": "0", "hoist": False, "mentionable": False})
     v["has_room"] = r["id"]
+    v["owner"], v["bot_role"], v["vip_roles"] = b.owner, b.botrole, {i: x[1] for i, x in b.tier.items()}
     for x in b.rolelist:   # みんなの権限は、全部なし。見えるのは、チャンネルごとに許した物だけ
         if (x["id"] == g or x["name"] in c["roles"]) and x["permissions"] != "0":
             do(f"ロール「{x['name']}」の権限をなしにする（いまの位置 {x['position']}）", "PATCH", f"/guilds/{g}/roles/{x['id']}", {"permissions": "0"})
@@ -55,6 +70,7 @@ def setup(b):
     v["start"] = x["id"]
 
     # 持ち主だけのチャンネル
+    v["guide"] = v.pop("hand", None) or v.get("guide")
     for k, name in STAFF.items():
         x = by(v.get(k)) or named(name, 0) or (named(FIRST[k], 0) if k in FIRST else None)
         body = {"name": name, "topic": T.TOPIC[k], "parent_id": v["cat_staff"], "permission_overwrites": hide}
@@ -77,18 +93,16 @@ def setup(b):
             "explicit_content_filter": 2, "system_channel_id": None, "afk_channel_id": None})
     do("ボットの絵", "PATCH", "/users/@me", {"avatar": b64("art/bot.png")})
     do("ボットの説明", "PATCH", "/applications/@me", {"description": T.ABOUT})
+    if c.get("endpoint"):   # ボタンが押されたときに、Discordが呼ぶ窓口
+        do("ボタンの窓口", "PATCH", "/applications/@me", {"interactions_endpoint_url": c["endpoint"]})
+
+    # 持ち主のための説明
+    show(b, do, v["guide"], [embed(t, x.replace("{news}", v["news"]).replace("{update}", v["update"]).replace("{log}", v["log"]).replace("{list}", v["list"]), GOLD) for t, x in T.GUIDE])
 
     # 案内文。変わったときだけ、出し直す
     raw = open(path("art/start.png"), "rb").read()
     pic = f"start-{hashlib.md5(raw).hexdigest()[:8]}.png"
-    want = [embed(t, x, GOLD) for _, t, x in T.start(c)]
-    old = [m for m in d.messages(v["start"]) if m["author"]["id"] == c["app"]]
-    have = [(e.get("title"), e.get("description")) for m in reversed(old) for e in m.get("embeds", []) if e.get("title")]
-    if have != [(e["title"], e["description"]) for e in want] or not any(a["filename"] == pic for m in old for a in m.get("attachments", [])):
-        for m in old:
-            do("前の案内文を片づける", "DELETE", f"/channels/{v['start']}/messages/{m['id']}")
-        d.say(v["start"], [], files=[(pic, raw)])
-        d.say(v["start"], want)
+    show(b, do, v["start"], [embed(t, x, GOLD) for t, x in T.start(c)], (pic, raw), T.BUTTONS)
     save("server.json", v)
     print("サーバーの形を作った。うまくいかなかった事", len(bad))
     for x in bad:

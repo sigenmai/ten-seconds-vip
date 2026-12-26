@@ -3,10 +3,25 @@
   "app": "1586308265858433196",
   "server_name": "TEN SECONDS VIP",
   "world_name": "TEN SECONDS",
-  "roles": { "VIP": 1, "VIP-Patreon": 1, "VIP-FANBOX": 1 },
-  "source": { "VIP": "手で付けた", "VIP-Patreon": "Patreon", "VIP-FANBOX": "FANBOX" },
-  "shops": [ { "name": "Patreon", "url": "" } ],
+  "roles": {
+    "VIP": 1,
+    "VIP-Patreon": 1,
+    "VIP-FANBOX": 1
+  },
+  "source": {
+    "VIP": "手で付けた",
+    "VIP-Patreon": "Patreon",
+    "VIP-FANBOX": "FANBOX"
+  },
+  "shops": [
+    {
+      "name": "Patreon",
+      "url": ""
+    }
+  ],
   "salt": "ten-seconds/3a9f0c71e4",
   "pad": 64,
-  "out": "docs/v1.txt"
+  "out": "docs/v1.txt",
+  "public_key": "6bca6aeb18f2d327cdd8b4b3dafb9945c92ce0c0067fad7f8a1317578b26d5ac",
+  "endpoint": ""
 }

@@ -77,8 +77,8 @@ class Discord:
     def react(s, ch, mid, e):
         s("PUT", f"/channels/{ch}/messages/{mid}/reactions/{urllib.parse.quote(e)}/@me")
 
-    def say(s, ch, embeds, text="", reply=None, ping=(), files=None):
+    def say(s, ch, embeds, text="", ping=(), files=None, buttons=()):
         b = {"content": text, "embeds": embeds, "allowed_mentions": {"parse": [], "users": list(ping)}}
-        if reply:
-            b["message_reference"] = {"message_id": reply, "fail_if_not_exists": False}
+        if buttons:
+            b["components"] = [{"type": 1, "components": [{"type": 2, "style": 1, "custom_id": i, "label": t} for i, t in buttons]}]
         return s("POST", f"/channels/{ch}/messages", b, files)
