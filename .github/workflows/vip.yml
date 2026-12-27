@@ -8,6 +8,10 @@ on:
         description: サーバーの形と案内文を作り直す
         type: boolean
         default: false
+      tick:
+        description: いつもの見回り（窓口が15分ごとに呼ぶ）
+        type: boolean
+        default: false
       force:
         description: VIPが急に減っていても、名簿を書きかえる
         type: boolean
@@ -46,17 +50,19 @@ jobs:
           git config user.name "vip-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs server.json 2>/dev/null || git add docs
+          # 公開の置き場は、60日なにも変わらないと見回りが止められる。40日たったら、日付だけ書きかえておく
+          if [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt 3456000 ]; then date -u +%F > alive.txt; git add alive.txt; fi
           if git diff --cached --quiet; then echo "changed=0" >> "$GITHUB_OUTPUT"; exit 0; fi
           git commit -q -m "名簿を更新"
           git pull -q --rebase && git push -q
           echo "changed=1" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
-        if: steps.save.outputs.changed == '1' || github.event_name != 'schedule'
+        if: steps.save.outputs.changed == '1' || (github.event_name != 'schedule' && !inputs.tick)
         with:
           path: docs
   pages:
     needs: desk
-    if: needs.desk.outputs.changed == '1' || github.event_name != 'schedule'
+    if: needs.desk.outputs.changed == '1' || (github.event_name != 'schedule' && !inputs.tick)
     runs-on: ubuntu-latest
     environment:
       name: github-pages

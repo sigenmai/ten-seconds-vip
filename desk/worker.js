@@ -92,6 +92,7 @@ async function finish(i, env, l, name, show) {
     await api(env, 'POST', `/channels/${c.id}/messages`, { ...card(l, r), content: `<@${id}>`, allowed_mentions: { users: [id] } });
     await back({ content: '', embeds: [box(t.done, { room: c.id })], components: [] });
     await log(env, `✏ **${esc(who(i.member))}** が登録しました（${vipOf(i.member).map(x => cfg.source[x] || x).join('・')}）：${esc(r.name)}　支援者の板 ${r.show ? '公開' : '非公開'} → <#${c.id}>`);
+    await patrol(env).catch(e => console.log('patrol', e.message));   // すぐ名簿に入れる
     await sleep(env.FAST ? 0 : 7000);   // 「はじめに」は、部屋のある人には見えなくなる。読み終わるまで少し待つ
     await api(env, 'PUT', `/guilds/${cfg.guild}/members/${id}/roles/${srv.has_room}`);
   } catch (e) {
@@ -100,6 +101,19 @@ async function finish(i, env, l, name, show) {
     if (!(e instanceof Slow)) await log(env, `⚠ **${esc(who(i.member))}** の登録がうまくいきませんでした：${e.message.slice(0, 300)}`).catch(() => {});
   }
 }
+// 名簿を作る見回り（GitHub の bot.py）を呼ぶ。15分ごとと、登録や名前の変更があったとき。鍵（GITHUB_KEY）がなければ、なにもしない
+export async function patrol(env) {
+  if (!env.GITHUB_KEY) return 0;
+  const r = await fetch((env.GITHUB_API || 'https://api.github.com') + '/repos/sigenmai/ten-seconds-vip/actions/workflows/vip.yml/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { tick: 'true' } }),
+    headers: { Authorization: 'Bearer ' + env.GITHUB_KEY, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ten-seconds-vip' } });
+  if (!r.ok) console.log('patrol', r.status, (await r.text()).slice(0, 200));
+  if ([401, 403, 404].includes(r.status)) {   // 鍵の期限が切れたか、まちがっている。持ち主に、1日に1回だけ知らせる
+    const m = await api(env, 'GET', `/channels/${srv.log}/messages?limit=50`);
+    if (!m.some(x => x.content.startsWith(DEAD) && Date.now() - Date.parse(x.timestamp) < 864e5)) await log(env, `${DEAD}（${r.status}）。新しい会員がワールドに反映されるまで、数時間かかることがあります。Claudeに「見回りの鍵を作り直したい」と伝えてください。`, true);
+  }
+  return r.status;
+}
+const DEAD = '⚠ 見回りの鍵（GITHUB_KEY）が使えません';
 const log = (env, content, ping = false) => api(env, 'POST', `/channels/${srv.log}/messages`, { content: content.slice(0, 1900), allowed_mentions: { users: ping ? [srv.owner] : [] } });
 
 // ---- ボタンと入力 ----
@@ -120,7 +134,7 @@ async function handle(i, env, ctx) {
   // 専用の部屋。本人か、代わりに直す持ち主だけが使える
   const c = await api(env, 'GET', `/channels/${i.channel_id}`), r = untopic(c.topic), id = c.permission_overwrites?.find(o => o.type === 1)?.id, boss = i.member.user.id === srv.owner;
   if (!r || (i.member.user.id !== id && !boss)) return say(SAY, [box(t.fail, {}, RED)]);
-  const save = async (d, what) => { Object.assign(r, d); try { await api(env, 'PATCH', `/channels/${c.id}`, { topic: topic(r) }); } catch (e) { if (e instanceof Slow) return say(SAY, [box(t.slow, {}, RED)]); throw e; } if (what) ctx.waitUntil(log(env, `✏ <#${c.id}> ${what}`).catch(() => {})); return { type: EDIT, data: card(r.lang, r) }; };
+  const save = async (d, what) => { Object.assign(r, d); try { await api(env, 'PATCH', `/channels/${c.id}`, { topic: topic(r) }); } catch (e) { if (e instanceof Slow) return say(SAY, [box(t.slow, {}, RED)]); throw e; } if (what) ctx.waitUntil(Promise.all([log(env, `✏ <#${c.id}> ${what}`).catch(() => {}), patrol(env).catch(() => {})])); return { type: EDIT, data: card(r.lang, r) }; };
   if (k === 'rq') return ask('qm:' + l, t.q, { style: 2, min_length: 2, max_length: 1000 });
   if (k === 'qm') {
     const q = typed(i).trim();
@@ -156,4 +170,5 @@ export default {
     }
     return Response.json(out);
   },
+  async scheduled(ev, env, ctx) { ctx.waitUntil(patrol(env)); },
 };
