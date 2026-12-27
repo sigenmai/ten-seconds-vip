@@ -99,6 +99,21 @@ def setup(b):
     # 持ち主のための説明
     show(b, do, v["guide"], [embed(t, x.replace("{news}", v["news"]).replace("{update}", v["update"]).replace("{log}", v["log"]).replace("{list}", v["list"]), GOLD) for t, x in T.GUIDE])
 
+    # 招待リンク。ワールドの案内板に書いてあるので、いつまでも使えないと困る。期限や回数の決まりが付いていたら、付いていない物を作る
+    code = v.get("invite") or c.get("invite")
+    all_ = do("招待リンクの一覧", "GET", f"/guilds/{g}/invites") or []
+    i = next((x for x in all_ if x["code"] == code), None)
+    good = bool(i) and not i.get("max_age") and not i.get("max_uses") and not i.get("temporary")
+    if not good and not i and code:   # 一覧が見られないときは、だれでも見られるほうで期限だけ確かめる
+        j = do("招待リンクの確認", "GET", f"/invites/{code}?with_expiration=true")
+        good = bool(j) and j.get("guild", {}).get("id") == g and not j.get("expires_at")
+    print("招待リンク", code, "いつまでも使える" if good else "期限か回数の決まりがある、または使えない", "入る所", (i or {}).get("channel", {}).get("name", "?"))
+    if not good:
+        n = do("いつまでも使える招待リンクを作る", "POST", f"/channels/{v['start']}/invites", {"max_age": 0, "max_uses": 0, "temporary": False, "unique": False})
+        if n:
+            v["invite"] = n["code"]
+            print("新しい招待リンク", n["code"])
+
     # 案内文。変わったときだけ、出し直す
     raw = open(path("art/start.png"), "rb").read()
     pic = f"start-{hashlib.md5(raw).hexdigest()[:8]}.png"

@@ -16,12 +16,13 @@
   "shops": [
     {
       "name": "Patreon",
-      "url": ""
+      "url": "https://www.patreon.com/cw/genmai002"
     }
   ],
   "salt": "ten-seconds/3a9f0c71e4",
   "pad": 64,
   "out": "docs/v1.txt",
   "public_key": "6bca6aeb18f2d327cdd8b4b3dafb9945c92ce0c0067fad7f8a1317578b26d5ac",
-  "endpoint": "https://ten-seconds-vip.jonasanadora.workers.dev"
+  "endpoint": "https://ten-seconds-vip.jonasanadora.workers.dev",
+  "invite": "za22ZqGzmU"
 }

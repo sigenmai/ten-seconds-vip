@@ -59,7 +59,7 @@ const row = (...b) => ({ type: 1, components: b });
 const say = (type, embeds, components = [], hidden = true) => ({ type, data: { content: '', embeds, components, allowed_mentions: { parse: [] }, ...(type === SAY && hidden ? { flags: HID } : {}) } });
 const ask = (id, [title, label, hint], input) => ({ type: MODAL, data: { custom_id: id, title, components: [{ type: 18, label, description: hint, component: { type: 4, custom_id: 'v', style: 1, required: true, ...input } }] } });
 const typed = i => { const c = i.data.components?.[0]; return (c?.component || c?.components?.[0])?.value || ''; };
-const shop = l => cfg.shops.map(s => s.name).join({ ja: ' か ', en: ' or ', zh: ' 或 ' }[l]);
+const shop = l => cfg.shops.map(s => s.url ? `[${s.name}](${s.url})` : s.name).join({ ja: ' か ', en: ' or ', zh: ' 或 ' }[l]);
 const who = m => m.nick || m.user.global_name || m.user.username;
 const vipOf = m => m.roles.map(r => srv.vip_roles[r]).filter(Boolean);
 const start = (l, name = '') => ask('nm:' + l, T[l].modal, { min_length: 2, max_length: 40, ...(name ? { value: name } : {}) });
