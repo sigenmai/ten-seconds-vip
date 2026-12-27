@@ -77,7 +77,7 @@ def setup(b):
             v["start"], v["guide"] = room, v["start"]
             print("「はじめに」と「動かし方」のチャンネルを入れかえた")
         else:
-            print("「動かし方」に人の書いた文があるので、入れかえない")
+            print("「動かし方」に人の書いた文があるので、入れかえない", [(m.get("type", 0), "持ち主" if m["author"]["id"] == b.owner else "ほかの人") for m in old[room] if m["author"]["id"] != c["app"]])
 
     # はじめに
     body = {"name": "📖｜はじめに-start-开始", "topic": T.TOPIC["start"], "parent_id": v["cat_main"], "permission_overwrites": [over(g, VIEW | READ, SEND | REACT | EMBED | FILES), over(v["has_room"], deny=VIEW), b.mine()]}
