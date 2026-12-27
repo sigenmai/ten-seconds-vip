@@ -102,8 +102,12 @@ def setup(b):
     # 招待リンク。ワールドの案内板に書いてあるので、いつまでも使えないと困る。期限が付いていたら、付いていない物を作る
     code = v.get("invite") or c.get("invite")
     j = do("招待リンクの確認", "GET", f"/invites/{code}?with_expiration=true") if code else None
-    good = bool(j) and j.get("guild", {}).get("id") == g and not j.get("expires_at")   # 使える回数までは、ボットからは見えない
-    print("招待リンク", code, "期限なし" if good else "期限がある、または使えない", "入る所", ((j or {}).get("channel") or {}).get("name", "?"))
+    good = bool(j) and j.get("guild", {}).get("id") == g and not j.get("expires_at")
+    room = ((j or {}).get("channel") or {}).get("id")
+    m = next((x for x in (do("招待リンクの回数", "GET", f"/channels/{room}/invites") or []) if x["code"] == code), None) if good and room else None   # 使える回数は、チャンネルの一覧にだけ出る
+    if m and (m.get("max_uses") or m.get("max_age") or m.get("temporary")):
+        good = False
+    print("招待リンク", code, "期限なし" if good else "期限か回数の決まりがある、または使えない", "回数は", "見えない" if not m else m.get("max_uses") or "無制限", "入る所", ((j or {}).get("channel") or {}).get("name", "?"))
     if not good:
         n = do("いつまでも使える招待リンクを作る", "POST", f"/channels/{v['start']}/invites", {"max_age": 0, "max_uses": 0, "temporary": False, "unique": False})
         if n:
