@@ -63,6 +63,22 @@ def setup(b):
     rooms = next((x for x in b.ch if x["type"] == 4 and x["name"].upper().startswith(CAT)), None) or d("POST", f"/guilds/{g}/channels", {"name": CAT, "type": 4, "permission_overwrites": hide})
     cat("cat_staff", "運営（君だけに見える）", ["ボイスチャンネル", "Voice Channels"], hide)
 
+    # 配った招待リンクが、君だけに見える「動かし方」から作られていると、入った人が空のページに出てしまう。リンクの出る所は変えられないので、2つのチャンネルの役目を入れかえる
+    code = v.get("invite") or c.get("invite")
+    j = do("招待リンクの確認", "GET", f"/invites/{code}?with_expiration=true") if code else None
+    room = ((j or {}).get("channel") or {}).get("id")
+    if room and room == v.get("guide") and by(v.get("start")):
+        old = {x: d.messages(x) for x in (room, v["start"])}
+        if all(m["author"]["id"] == c["app"] for m in old[room]):   # 人の書いた文があるときは、見えるようにしてはいけない
+            for x in old:
+                for m in old[x]:
+                    if m["author"]["id"] == c["app"]:
+                        do("前の案内文を片づける", "DELETE", f"/channels/{x}/messages/{m['id']}")
+            v["start"], v["guide"] = room, v["start"]
+            print("「はじめに」と「動かし方」のチャンネルを入れかえた")
+        else:
+            print("「動かし方」に人の書いた文があるので、入れかえない")
+
     # はじめに
     body = {"name": "📖｜はじめに-start-开始", "topic": T.TOPIC["start"], "parent_id": v["cat_main"], "permission_overwrites": [over(g, VIEW | READ, SEND | REACT | EMBED | FILES), over(v["has_room"], deny=VIEW), b.mine()]}
     x = by(v.get("start"))
@@ -99,17 +115,10 @@ def setup(b):
     # 持ち主のための説明
     show(b, do, v["guide"], [embed(t, x.replace("{news}", v["news"]).replace("{update}", v["update"]).replace("{log}", v["log"]).replace("{list}", v["list"]), GOLD) for t, x in T.GUIDE])
 
-    # 招待リンク。ワールドの案内板に書いてあるので、いつまでも使えないと困る。期限や回数の決まりがあるか、「はじめに」以外に出るなら、作り直す
-    code = v.get("invite") or c.get("invite")
-    j = do("招待リンクの確認", "GET", f"/invites/{code}?with_expiration=true") if code else None
-    good = bool(j) and j.get("guild", {}).get("id") == g and not j.get("expires_at")
-    room = ((j or {}).get("channel") or {}).get("id")
-    m = next((x for x in (do("招待リンクの回数", "GET", f"/channels/{room}/invites") or []) if x["code"] == code), None) if good and room else None   # 使える回数は、チャンネルの一覧にだけ出る
-    if m and (m.get("max_uses") or m.get("max_age") or m.get("temporary")):
-        good = False
-    if good and room != v["start"]:   # 見えないチャンネルから作ったリンクだと、入った人が、空のページに出てしまう
-        good = False
-    print("招待リンク", code, "そのまま使える" if good else "作り直す（期限か回数の決まりがある、「はじめに」に出ない、または使えない）", "回数は", "見えない" if not m else m.get("max_uses") or "無制限", "入る所", ((j or {}).get("channel") or {}).get("name", "?"))
+    # 招待リンク。ワールドの案内板に書いてあるので、いつまでも使えて、「はじめに」に出ないと困る
+    m = next((x for x in (do("招待リンクの回数", "GET", f"/channels/{room}/invites") or []) if x["code"] == code), None) if room else None   # 使える回数は、チャンネルの一覧にだけ出る
+    good = bool(j) and j.get("guild", {}).get("id") == g and not j.get("expires_at") and room == v["start"] and not (m and (m.get("max_uses") or m.get("max_age") or m.get("temporary")))
+    print("招待リンク", code, "そのまま使える" if good else "作り直す（期限か回数の決まりがある、「はじめに」に出ない、または使えない）", "回数は", "見えない" if not m else m.get("max_uses") or "無制限")
     if not good:
         n = do("いつまでも使える招待リンクを作る", "POST", f"/channels/{v['start']}/invites", {"max_age": 0, "max_uses": 0, "temporary": False, "unique": False})
         if n:
@@ -121,6 +130,9 @@ def setup(b):
     pic = f"start-{hashlib.md5(raw).hexdigest()[:8]}.png"
     show(b, do, v["start"], [embed(t, x, GOLD) for t, x in T.start(c)], (pic, raw), T.BUTTONS)
     save("server.json", v)
+    now = {x["id"]: x for x in d("GET", f"/guilds/{g}/channels")}
+    for k in ("start", "guide"):
+        print(now[v[k]]["name"], "文", len(d.messages(v[k])), "だれでも見える" if any(o["id"] == g and int(o["allow"]) & VIEW for o in now[v[k]]["permission_overwrites"]) else "君だけに見える")
     print("サーバーの形を作った。うまくいかなかった事", len(bad))
     for x in bad:
         print("  ", x[:300])
